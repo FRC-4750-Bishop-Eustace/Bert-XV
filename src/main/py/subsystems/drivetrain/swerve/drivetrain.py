@@ -29,12 +29,14 @@ from wpimath.estimator import SwerveDrive4PoseEstimator
 from wpimath.geometry import Pose2d, Rotation2d, Rotation3d, Translation2d
 from wpimath.kinematics import SwerveDrive4Kinematics
 
-from ...subsystem_base import SubsystemBase
+from ..drivetrain import Drivetrain
 from ..helpers import CreateEncoders, CreateMotors, MakeChassisSpeeds
 from .module import SwerveModule
 
 
-class SwerveDrivetrain(SubsystemBase):
+class SwerveDrivetrain(Drivetrain):
+    estimator: SwerveDrive4PoseEstimator
+
     def __init__(self, parent: "Logger") -> None:
         super().__init__(parent, "drivetrain")
 

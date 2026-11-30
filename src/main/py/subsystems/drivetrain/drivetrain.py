@@ -22,18 +22,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol
+from typing import Protocol
 
 from hardware import IMU
 from utils import GetString, Logger, constants
 from wpimath.controller import ProfiledPIDController
 from wpimath.geometry import Pose2d, Rotation2d, Translation2d
 
-if TYPE_CHECKING:
-    from .mecanum.drivetrain import MecanumDrivetrain
-    from .swerve.drivetrain import SwerveDrivetrain
-
-    type DrivetrainType = MecanumDrivetrain | SwerveDrivetrain
+from ..subsystem_base import SubsystemBase
 
 
 class PoseEstimator(Protocol):
@@ -49,24 +45,29 @@ class PoseEstimator(Protocol):
         raise NotImplementedError
 
 
-class Drivetrain(Protocol):
-    """Interface every drivetrain implements so commands and subsystems stay generic"""
+class Drivetrain(SubsystemBase):
+    """Common drivetrain interface; constructing one selects the configured implementation"""
 
-    @property
-    def logger(self) -> Logger:
-        raise NotImplementedError
+    gyro: IMU
+    estimator: PoseEstimator
+    angularPid: ProfiledPIDController
 
-    @property
-    def gyro(self) -> IMU:
-        raise NotImplementedError
+    # `parent` is consumed by the selected subclass's `__init__`
+    def __new__(cls, parent: Logger) -> Drivetrain:  # noqa: ARG004
+        if cls is Drivetrain:
+            kind = GetString(constants.DRIVETRAIN_CONSTANTS, "type").strip().lower()
+            if kind == "swerve":
+                from .swerve.drivetrain import SwerveDrivetrain
 
-    @property
-    def estimator(self) -> PoseEstimator:
-        raise NotImplementedError
+                cls = SwerveDrivetrain
+            elif kind == "mecanum":
+                from .mecanum.drivetrain import MecanumDrivetrain
 
-    @property
-    def angularPid(self) -> ProfiledPIDController:
-        raise NotImplementedError
+                cls = MecanumDrivetrain
+            else:
+                raise ValueError(f"Unknown drivetrain type '{kind}' (expected 'swerve' or 'mecanum')")
+
+        return super().__new__(cls)
 
     def Drive(self, x: float, y: float, theta: float, field_relative: bool, period: float = 0.02) -> None:
         raise NotImplementedError
@@ -82,22 +83,3 @@ class Drivetrain(Protocol):
 
     def GetRotation(self) -> Rotation2d:
         raise NotImplementedError
-
-    def periodic(self) -> None:
-        raise NotImplementedError
-
-
-def CreateDrivetrain(parent: Logger) -> DrivetrainType:
-    """Create the drivetrain selected by the ``type`` entry in the drivetrain constants"""
-
-    kind = GetString(constants.DRIVETRAIN_CONSTANTS, "type").strip().lower()
-    if kind == "swerve":
-        from .swerve.drivetrain import SwerveDrivetrain
-
-        return SwerveDrivetrain(parent)
-    if kind == "mecanum":
-        from .mecanum.drivetrain import MecanumDrivetrain
-
-        return MecanumDrivetrain(parent)
-
-    raise ValueError(f"Unknown drivetrain type '{kind}' (expected 'swerve' or 'mecanum')")

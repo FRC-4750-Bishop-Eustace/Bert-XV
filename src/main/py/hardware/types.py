@@ -21,37 +21,37 @@
 # SOFTWARE.
 
 from dataclasses import dataclass
-from enum import IntEnum
+from enum import Enum, auto
 from typing import Protocol, runtime_checkable
 
 from wpimath.geometry import Pose2d, Pose3d, Rotation3d, Translation3d
 
 
-class ControllerType(IntEnum):
-    JOYSTICK = 0
-    PS4 = 1
-    PS5 = 2
-    STADIA = 3
-    XBOX = 4
+class ControllerType(Enum):
+    JOYSTICK = auto()
+    PS4 = auto()
+    PS5 = auto()
+    STADIA = auto()
+    XBOX = auto()
 
 
-class MotorType(IntEnum):
-    STUB = 0
-    SPARK_MAX = 1
-    SPARK_FLEX = 2
-    TALON_FX = 3
-    TALON_FXS = 4
-    XRP = 5
+class MotorType(Enum):
+    STUB = auto()
+    SPARK_MAX = auto()
+    SPARK_FLEX = auto()
+    TALON_FX = auto()
+    TALON_FXS = auto()
+    XRP = auto()
 
 
-class MotorMode(IntEnum):
-    BRUSHLESS = 0
-    BRUSHED = 1
+class MotorMode(Enum):
+    BRUSHLESS = auto()
+    BRUSHED = auto()
 
 
-class IdleMode(IntEnum):
-    COAST = 0
-    BRAKE = 1
+class IdleMode(Enum):
+    COAST = auto()
+    BRAKE = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,11 +91,11 @@ class Motor(Protocol):
         raise NotImplementedError
 
 
-class EncoderType(IntEnum):
-    STUB = 0
-    WPI = 1
-    CANCODER = 2
-    ABSOLUTE = 3
+class EncoderType(Enum):
+    STUB = auto()
+    WPI = auto()
+    CANCODER = auto()
+    ABSOLUTE = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,12 +119,12 @@ class Encoder(Protocol):
         raise NotImplementedError
 
 
-class IMUType(IntEnum):
-    STUB = 0
-    ADIS16470 = 1
-    NAVX = 2
-    PIGEON2 = 3
-    XRP = 4
+class IMUType(Enum):
+    STUB = auto()
+    ADIS16470 = auto()
+    NAVX = auto()
+    PIGEON2 = auto()
+    XRP = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,15 +155,15 @@ class IMU(Protocol):
         raise NotImplementedError
 
 
-class SolenoidType(IntEnum):
-    STUB = 0
-    SINGLE = 1
-    DOUBLE = 2
+class SolenoidType(Enum):
+    STUB = auto()
+    SINGLE = auto()
+    DOUBLE = auto()
 
 
-class PneumaticsModule(IntEnum):
-    CTRE_PCM = 0
-    REV_PH = 1
+class PneumaticsModule(Enum):
+    CTRE_PCM = auto()
+    REV_PH = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,17 +187,17 @@ class Solenoid(Protocol):
         raise NotImplementedError
 
 
-class CameraType(IntEnum):
-    STUB = 0
-    LIMELIGHT = 1
-    PHOTON = 2
+class CameraType(Enum):
+    STUB = auto()
+    LIMELIGHT = auto()
+    PHOTON = auto()
 
 
-class AprilTagAlgorithmType(IntEnum):
-    MT1_BLUE = 0
-    MT1_RED = 1
-    MT2_BLUE = 2
-    MT2_RED = 3
+class AprilTagAlgorithmType(Enum):
+    MT1_BLUE = auto()
+    MT1_RED = auto()
+    MT2_BLUE = auto()
+    MT2_RED = auto()
 
 
 @dataclass(frozen=True, slots=True)

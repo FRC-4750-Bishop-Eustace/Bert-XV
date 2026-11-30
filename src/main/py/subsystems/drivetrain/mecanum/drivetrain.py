@@ -29,12 +29,14 @@ from wpimath.estimator import MecanumDrivePoseEstimator
 from wpimath.geometry import Pose2d, Rotation2d, Rotation3d, Translation2d
 from wpimath.kinematics import MecanumDriveKinematics, MecanumDriveWheelPositions
 
-from ...subsystem_base import SubsystemBase
+from ..drivetrain import Drivetrain
 from ..helpers import CreateEncoders, CreateMotors, MakeChassisSpeeds
 from .module import MecanumModule
 
 
-class MecanumDrivetrain(SubsystemBase):
+class MecanumDrivetrain(Drivetrain):
+    estimator: MecanumDrivePoseEstimator
+
     def __init__(self, parent: "Logger") -> None:
         super().__init__(parent, "drivetrain")
 

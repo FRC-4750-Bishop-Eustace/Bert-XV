@@ -20,9 +20,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from typing import cast
-
-from commands2 import Command, Subsystem
+from commands2 import Command
 from subsystems import Drivetrain
 from utils import Controller, GetFloat, constants
 from wpilib import DriverStation, SmartDashboard
@@ -43,7 +41,7 @@ class DriveWithJoystick(Command):
         ]
         self.field_relative = True
 
-        self.addRequirements(cast(Subsystem, self.drivetrain))
+        self.addRequirements(self.drivetrain)
 
         SmartDashboard.putBoolean("FieldRelative", self.field_relative)
 
