@@ -20,12 +20,11 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from .drivetrain.drivetrain import CreateDrivetrain, Drivetrain
+from .drivetrain.drivetrain import Drivetrain
 from .subsystem_base import SubsystemBase
 from .vision.vision import Vision
 
 __all__ = [
-    "CreateDrivetrain",
     "Drivetrain",
     "SubsystemBase",
     "Vision",

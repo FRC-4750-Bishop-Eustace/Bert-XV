@@ -23,7 +23,7 @@
 import commands2.cmd as cmd
 from commands import DriveWithJoystick
 from commands2 import Command
-from subsystems import CreateDrivetrain, Vision
+from subsystems import Drivetrain, Vision
 from utils import AutonomousSelector, Controller, Logger
 from wpilib import Field2d, SmartDashboard
 
@@ -39,7 +39,7 @@ class RobotContainer:
 
         self.selector = AutonomousSelector()
 
-        self.drivetrain = CreateDrivetrain(self.logger)
+        self.drivetrain = Drivetrain(self.logger)
         self.drive = DriveWithJoystick(self.drivetrain, self.controller)
 
         self.vision = Vision(self.logger, self.drivetrain)

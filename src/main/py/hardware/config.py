@@ -20,7 +20,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from enum import IntEnum
+from enum import Enum
 
 from utils import Constants, GetInt, GetList, GetObjectList, GetString
 from wpilib import Joystick, PS4Controller, PS5Controller, StadiaController, XboxController
@@ -46,7 +46,7 @@ CONTROLLER_TYPES: dict[ControllerType, type[GenericHID]] = {
 }
 
 
-def ParseEnum[T: IntEnum](enum: type[T], value: str, field: str) -> T:
+def ParseEnum[T: Enum](enum: type[T], value: str, field: str) -> T:
     normalized = value.strip().upper().replace("-", "_").replace(" ", "_")
     try:
         return enum[normalized]
