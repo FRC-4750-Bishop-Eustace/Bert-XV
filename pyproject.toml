@@ -48,7 +48,9 @@ where = [ "src/main/py" ]
 
 [tool.setuptools.package-data]
 bert_xv = [
-    "py.typed",
+    "src/main/py/py.typed",
+    "src/test/py/py.typed",
+    "src/tools/sim/py.typed",
     "src/main/deploy/*.log",
     "src/main/deploy/*.json",
     "src/main/deploy/*.xml",
@@ -90,6 +92,7 @@ strict = true
 files = [
     "src/main/py",
     "src/test/py",
+    "src/tools/sim",
 ]
 explicit_package_bases = true
 warn_unreachable = true

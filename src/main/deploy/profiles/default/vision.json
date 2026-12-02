@@ -1,8 +1,8 @@
 {
   "cameras": [
     {
-      "type": "limelight",
-      "name": "limelight",
+      "type": "photon",
+      "name": "cam0",
       "offset": [
         0.0,
         0.0,
