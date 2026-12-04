@@ -46,11 +46,12 @@ from .constants import (
 )
 from .controller import Controller
 from .health import Health
-from .logger import Logger, LogLevel
+from .logger import AddLogListener, Logger, LogLevel, RemoveLogListener
 from .profile_selector import ProfileSelector
 from .uuid import GetLogDirectory, NewUUID
 
 __all__ = [
+    "AddLogListener",
     "AutonomousSelector",
     "Constants",
     "Controller",
@@ -80,4 +81,5 @@ __all__ = [
     "Logger",
     "NewUUID",
     "ProfileSelector",
+    "RemoveLogListener",
 ]

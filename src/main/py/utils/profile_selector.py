@@ -20,6 +20,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+import os
 import sys
 from collections.abc import Hashable
 from functools import partial
@@ -51,6 +52,11 @@ def ProfileSelector() -> Command:
 
     if wants_xrp and "xrp" in profiles:
         default_profile = "xrp"
+
+    preferred = os.environ.get("BERTXV_PROFILE", "").strip()
+    if preferred and preferred in profiles:
+        default_profile = preferred
+
     for name in profiles:
         if name == default_profile:
             profile_chooser.setDefaultOption(str(name), str(name))

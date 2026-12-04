@@ -27,11 +27,39 @@ import sys
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from datetime import datetime
 from enum import IntEnum
 from typing import Any, Final, TextIO
 
 from .uuid import GetLogDirectory
+
+type LogListener = Callable[[dict[str, Any]], None]
+
+listeners: set[LogListener] = set()
+listeners_lock = threading.Lock()
+
+
+def AddLogListener(listener: LogListener) -> None:
+    with listeners_lock:
+        listeners.add(listener)
+
+
+def RemoveLogListener(listener: LogListener) -> None:
+    with listeners_lock:
+        listeners.discard(listener)
+
+
+def DispatchLogRecord(record: dict[str, Any]) -> None:
+    with listeners_lock:
+        _listeners = tuple(listeners)
+
+    for listener in _listeners:
+        try:
+            listener(record)
+        except Exception:
+            # A broken dashboard listener must never break robot logging
+            continue
 
 
 class LogLevel(IntEnum):
@@ -87,24 +115,35 @@ class Logger:
     def SetLevel(self, level: LogLevel) -> None:
         self.level = level
 
-    def Log(self, level: LogLevel, msg: str, **fields: Any) -> None:
-        if level < self.level:
-            return
-
+    def Log(
+        self,
+        level: LogLevel,
+        msg: str,
+        traceback_text: str | None = None,
+        **fields: Any,
+    ) -> None:
         timestamp = datetime.now().astimezone().isoformat(timespec="milliseconds")
         uptime = time.monotonic() - self.start_time
 
-        if self.json_output:
-            record: dict[str, Any] = {
-                "timestamp": timestamp,
-                "uptime": uptime,
-                "level": level.name,
-                "tag": self.tag,
-                "message": msg,
-            }
-            if fields:
-                record["fields"] = fields
+        record: dict[str, Any] = {
+            "timestamp": timestamp,
+            "uptime": uptime,
+            "level": level.name,
+            "tag": self.tag,
+            "message": msg,
+        }
+        if fields:
+            record["fields"] = fields
+        if traceback_text is not None:
+            record["traceback"] = traceback_text
 
+        # Listeners receive every record, even when the console threshold hides it.
+        DispatchLogRecord(record)
+
+        if level < self.level:
+            return
+
+        if self.json_output:
             line = json.dumps(record, default=str, separators=(",", ":"))
         else:
             color = self.COLORS[level] if self.use_color else ""
@@ -147,9 +186,9 @@ class Logger:
             "exception": type(exception).__name__,
         }
 
-        self.Log(LogLevel.ERROR, msg, **fields)
-
         formatted = "".join(traceback.format_exception(exception))
+        self.Log(LogLevel.ERROR, msg, traceback_text=formatted, **fields)
+
         with self.lock:
             print(formatted, file=self.stream, end="", flush=True)
             if self.file is not None:
