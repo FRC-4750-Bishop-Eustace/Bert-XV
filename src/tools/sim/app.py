@@ -31,66 +31,145 @@ from argparse import ArgumentParser
 from pathlib import Path
 from threading import Thread
 
+from .profile import resolve_profile
+from .server import WebServer
 
-def format_parser() -> ArgumentParser:
+
+def _format_parser() -> ArgumentParser:
     parser = ArgumentParser(
         prog="python -m src.tools.sim",
-        description="RobotPy simulation dashboard for the Bert XV robot.",
+        description="RobotPy simulation dashboard for the Beʳᵗ XV robot.",
     )
-    parser.add_argument("--host", default="127.0.0.1", help="HTTP bind address (default: 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=5800, help="HTTP port (default: 5800)")
-    parser.add_argument("--profile", default="", help="Initial robot profile (default: persisted profile)")
-    parser.add_argument("--no-browser", action="store_true", help="Do not open the dashboard in a browser")
-    parser.add_argument("--no-robot", action="store_true", help="Start the dashboard without the robot loop")
+
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="HTTP bind address (default: 127.0.0.1)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=5800,
+        help="HTTP port (default: 5800)",
+    )
+    parser.add_argument(
+        "--profile",
+        default="",
+        help="Initial robot profile (default: persisted profile)",
+    )
+    parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Do not open the dashboard in a browser",
+    )
+    parser.add_argument(
+        "--no-robot",
+        action="store_true",
+        help="Start the dashboard without the robot loop",
+    )
+
     return parser
 
 
-def prepare_environment(profile: str) -> None:
-    import wpilib
-
+def _prepare_environment(profile: str, *, configure_wpilib: bool = True) -> None:
     main_path = str(Path().resolve())
-    wpilib.getDeployDirectory = lambda: main_path + "/deploy"
 
     if main_path not in sys.path:
         sys.path.insert(0, main_path)
-    if profile:
-        os.environ["BERTXV_PROFILE"] = profile
+
+    # Make the selected profile available to the robot runtime
+    os.environ["BERTXV_PROFILE"] = profile
+
+    if configure_wpilib:
+        import wpilib
+
+        wpilib.getDeployDirectory = lambda: main_path + "/deploy"
 
 
-def open_browser(url: str) -> None:
+def _open_browser(url: str) -> None:
+    """Open the dashboard in the default browser."""
     time.sleep(0.8)
+
     with contextlib.suppress(Exception):
         webbrowser.open(url, new=2)
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = format_parser().parse_args(argv)
-    prepare_environment(args.profile.strip())
+    print("")
+    print("Beʳᵗ XV · Simulation Dashboard")
+    print("─" * 34)
+    print("")
+
+    args = _format_parser().parse_args(argv)
+
+    # Resolve and persist the selected robot profile.
+    profile = resolve_profile(args.profile)
+
+    # Configure the environment before initializing the robot runtime.
+    _prepare_environment(
+        profile,
+        configure_wpilib=not args.no_robot,
+    )
 
     # TODO: Get settings for the profile
 
     # TODO: Initialize/setup robot runtime
+    robot_started = False
 
-    if not args.no_robot:
+    if args.no_robot:
+        print("Robot runtime disabled")
+    else:
+        print("Starting robot runtime:")
+        print(f"    Using robot profile: {profile}")
+
         try:
-            pass  # TODO: Start the runtime engine
+            # TODO: Start the runtime engine
+            robot_started = True
+
         except Exception as error:
-            raise error  # TODO: Add message to robot's internal logger system
+            print(f"Failed to start runtime engine: {error}")
 
-    url = f"http://{args.host}:{args.port}/"
-    # TODO: Start up web server for dashboard
-
-    if not args.no_browser:
-        Thread(target=open_browser, args=(url,), daemon=True).start()
+    dashboard = Path("src/tools/sim/dashboard/index.html").resolve()
 
     try:
-        pass  # TODO: Keep app running (stalled) until a shutdown is requested
-    except KeyboardInterrupt:
-        raise  # TODO: Add message to robots internal logger system
+        with WebServer(args.host, args.port, dashboard) as server:
+            print("Dashboard server started:")
+            print(f"    Dashboard URL: {server.get_url()}")
+
+            if not args.no_browser:
+                print("Opening dashboard in your browser...")
+
+                Thread(
+                    target=_open_browser,
+                    args=(server.get_url(),),
+                    name="Dashboard Browser",
+                    daemon=True,
+                ).start()
+
+            else:
+                print(f"    Automatic page opening disabled, open {server.get_url()} in your browser")
+
+            print("")
+            print("Simulation is running...")
+            print("─" * 34)
+            print("Press CTRL+C to stop the simulation")
+            print("")
+
+            try:
+                server.wait()
+
+            except KeyboardInterrupt:
+                print("")
+                print("Shutting down application:")
+
+            finally:
+                print("    Shutting down dashboard server...")
+
     finally:
-        with contextlib.suppress(Exception):
-            pass  # TODO: Shut down web server
-        with contextlib.suppress(Exception):
-            pass  # TODO: Stop robot
+        if robot_started:
+            print("    Stopping robot runtime...")
+
+            with contextlib.suppress(Exception):
+                pass  # TODO: Stop robot
 
     return 0

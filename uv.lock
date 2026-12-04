@@ -142,7 +142,6 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "robotpy" },
-    { name = "robotpy-xrp" },
 ]
 
 [package.dev-dependencies]
@@ -153,12 +152,15 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+tools = [
+    { name = "platformdirs" },
+]
+xrp = [
+    { name = "robotpy-xrp" },
+]
 
 [package.metadata]
-requires-dist = [
-    { name = "robotpy", specifier = ">=2026.2.2" },
-    { name = "robotpy-xrp", specifier = ">=2026.2.2" },
-]
+requires-dist = [{ name = "robotpy", specifier = ">=2026.2.2" }]
 
 [package.metadata.requires-dev]
 dev = [
@@ -168,6 +170,8 @@ dev = [
     { name = "pytest-cov", specifier = ">=6.0" },
     { name = "ruff", specifier = ">=0.12" },
 ]
+tools = [{ name = "platformdirs", specifier = ">=4.0" }]
+xrp = [{ name = "robotpy-xrp", specifier = ">=2026.2.2" }]
 
 [[package]]
 name = "cffi"

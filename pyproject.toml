@@ -15,7 +15,6 @@ license = "MIT"
 license-files = [ "./LICENSE" ]
 dependencies = [
     "robotpy>=2026.2.2", # Use "2027.0.0a7" for latest SystemCore update (unstable)
-    "robotpy-xrp>=2026.2.2",
 ]
 
 [dependency-groups]
@@ -26,6 +25,12 @@ dev = [
     "mypy>=1.17",
 
     "pre-commit>=4.6.2",
+]
+xrp = [
+    "robotpy-xrp>=2026.2.2",
+]
+tools = [
+    "platformdirs>=4.0",
 ]
 
 [tool.robotpy]
