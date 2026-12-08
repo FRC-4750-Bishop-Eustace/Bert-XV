@@ -6,16 +6,21 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
         <meta name="color-theme" content="dark light">
         <meta name="theme-color" content="#101218">
-         <meta name="description" content="Beʳᵗ robot simulation dashboard.">
+        <meta name="description" content="Beʳᵗ robot simulation dashboard.">
         <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f6bed'/%3E%3Cpath d='M9 21V13l3-3h8l3 3v8h-3v3h-3v-3h-5v3H9z' fill='white'/%3E%3Ccircle cx='13' cy='15' r='1.6' fill='%234f6bed'/%3E%3Ccircle cx='19' cy='15' r='1.6' fill='%234f6bed'/%3E%3C/svg%3E">
         <title>Beʳᵗ · Simulation Engine</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap">
         <link rel="stylesheet" href="/style.css">
     </head>
     <body>
-        <div id="root"></div>
+        <div id="root">
+            <div class="boot-screen">
+                <div class="boot-mark" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                </div>
+                <p>Starting simulation dashboard…</p>
+            </div>
+        </div>
+        <noscript>This dashboard needs JavaScript enabled.</noscript>
         <script type="module" src="/main.js"></script>
     </body>
 </html>

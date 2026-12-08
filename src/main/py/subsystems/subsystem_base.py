@@ -39,6 +39,8 @@ class SubsystemBase(Subsystem):
 
         self.initialized = False
         self.enabled = True
+        self._simulation_hint_logged = False
+        self._stopping = False
 
         super().setName(self.name)
 
@@ -66,13 +68,30 @@ class SubsystemBase(Subsystem):
         return self.logger
 
     def Initialize(self) -> None:
-        raise NotImplementedError
+        """Default initialization hook.
+
+        Subsystems without hardware or state do not need to override this.
+        """
+
+        self.logger.Debug("No custom initialization required")
 
     def Periodic(self) -> None:
-        raise NotImplementedError
+        """Default periodic hook.
+
+        Subsystems that only react to commands can safely leave this empty.
+        """
 
     def SimulationPeriodic(self) -> None:
-        self.logger.Trace(f"{self.name}.SimulationPeriodic isn't overriden")
+        """Default simulation hook.
+
+        Subsystems that do not model hardware in simulation do not need to
+        override this.  The message is emitted once instead of every loop so a
+        forgotten override does not flood the log.
+        """
+
+        if not self._simulation_hint_logged:
+            self._simulation_hint_logged = True
+            self.logger.Debug("No custom SimulationPeriodic implementation")
 
     @override
     def periodic(self) -> None:
@@ -133,10 +152,47 @@ class SubsystemBase(Subsystem):
             self.logger.Info("Subsystem disabled")
 
     def OnEnable(self) -> None:
-        self.logger.Trace(f"{self.name}.OnEnable isn't overriden")
+        """Default enable hook.
+
+        Subsystems that need to spin up actuators or reset controllers can
+        override this.  The base implementation deliberately does nothing.
+        """
+
+        self.logger.Debug("No custom OnEnable implementation")
 
     def OnDisable(self) -> None:
-        self.logger.Trace(f"{self.name}.OnDisable isn't overriden")
+        """Default disable hook.
+
+        The lifecycle wrapper calls :meth:`Stop` after this hook, so the safe
+        default is to leave the actual stopping to it.
+        """
+
+        self.logger.Debug("No custom OnDisable implementation")
 
     def Stop(self) -> None:
-        self.logger.Trace(f"{self.name}.Stop isn't overriden")
+        """Safety net that stops any owned object exposing ``Stop``.
+
+        Subsystems normally override this to stop their own mechanisms.  When
+        they do not, walking the instance attributes ensures motors and child
+        subsystems are not left running after the robot is disabled.
+        """
+
+        if self._stopping:
+            return
+
+        self._stopping = True
+        try:
+            for value in tuple(vars(self).values()):
+                if value is self or isinstance(value, type):
+                    continue
+
+                stop = getattr(value, "Stop", None)
+                if not callable(stop):
+                    continue
+
+                try:
+                    stop()
+                except Exception as error:
+                    self.logger.Except("Failed to stop owned object", error, object=type(value).__name__)
+        finally:
+            self._stopping = False
