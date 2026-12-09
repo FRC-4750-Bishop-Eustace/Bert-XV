@@ -9,5 +9,8 @@
   "highCANUtilization": 85.0,
   "criticalCANUtilization": 100.0,
   "canbus": "rio",
-  "isXRP": true
+  "isXRP": true,
+  "telemetryEnabled": true,
+  "telemetryMaxBytes": 268435456,
+  "telemetryMinFreeBytes": 67108864
 }

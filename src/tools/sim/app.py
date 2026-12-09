@@ -201,6 +201,7 @@ class Application:
                 "uptime": time.monotonic() - self._started_at,
                 "profiles": self._profiles(),
                 "settingsPath": str(self.settings.path),
+                "telemetryDir": str(getattr(self.runtime, "telemetry_dir", "")),
             },
         }
 
@@ -301,6 +302,32 @@ class Application:
         elif action == "runtime.simRate":
             self.runtime.set_sim_rate(float(message.get("rate", 50)))
             self._push_state()
+        elif action == "replay.load":
+            name = str(message.get("name", message.get("path", ""))).strip()
+            if not name:
+                raise ValueError("replay.load requires a session 'name'")
+            self.runtime.load_replay(name)
+            client.send_json({"type": "ack", "id": request_id, "action": action})
+            self._push_state()
+        elif action == "replay.unload":
+            self.runtime.unload_replay()
+            client.send_json({"type": "ack", "id": request_id, "action": action})
+            self._push_state()
+        elif action == "replay.play":
+            self.runtime.replay_set_playing(bool(message.get("playing", False)))
+            self._push_state()
+        elif action == "replay.seek":
+            self.runtime.replay_seek(float(message.get("t", 0.0)))
+            self._push_state()
+        elif action == "replay.rate":
+            self.runtime.replay_set_rate(float(message.get("rate", 1.0)))
+            self._push_state()
+        elif action == "replay.resim":
+            self.runtime.replay_set_resim(bool(message.get("enabled", False)))
+            client.send_json({"type": "ack", "id": request_id, "action": action})
+            self._push_state()
+        elif action == "replay.files":
+            client.send_json({"type": "ack", "id": request_id, "action": action, "files": self.runtime.replay_files()})
         elif action == "vision.configure":
             fov = float(message.get("fov", 70.0))
             max_distance = float(message.get("maxDistance", 8.0))
@@ -506,6 +533,9 @@ class Application:
             return (json.dumps(self.nt.snapshot()).encode("utf-8"), "application/json")
         if path == "/api/profiles":
             return (json.dumps({"profiles": self._profiles()}).encode("utf-8"), "application/json")
+        if path == "/api/replay/files":
+            payload = {"files": self.runtime.replay_files(), "telemetryDir": str(self.runtime.telemetry_dir)}
+            return (json.dumps(payload).encode("utf-8"), "application/json")
         if path == "/api/logs":
             return self._logs_export(query)
         raise KeyError(path)

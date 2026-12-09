@@ -21,7 +21,9 @@
 # SOFTWARE.
 
 from .drivetrain.drive_with_joystick import DriveWithJoystick
+from .drivetrain.follow_path import FollowPath
 
 __all__ = [
     "DriveWithJoystick",
+    "FollowPath",
 ]

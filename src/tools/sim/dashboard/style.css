@@ -1755,6 +1755,54 @@ button.chip:hover {
     margin-top: 8px;
 }
 
+/* Replay transport (field drawer) */
+
+.replay-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.replay-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.replay-row .select {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.replay-row .button {
+    flex-shrink: 0;
+}
+
+.replay-scrub {
+    flex: 1 1 auto;
+    min-width: 0;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+
+.replay-scrub:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.replay-time {
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.replay-info {
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
 /* ------------------------------------------------------------------
    Controllers view
    ------------------------------------------------------------------ */

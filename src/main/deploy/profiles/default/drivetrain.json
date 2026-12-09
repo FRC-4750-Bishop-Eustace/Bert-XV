@@ -147,5 +147,22 @@
   "angularFeedforward": [
     0.0,
     0.0
-  ]
+  ],
+  "pathplanner": {
+    "robotMassKg": 31.75,
+    "robotMOI": 6.0,
+    "wheelCOF": 1.0,
+    "driveMotorType": "NEO",
+    "driveCurrentLimit": 40.0,
+    "translationPID": [
+      5.0,
+      0.0,
+      0.0
+    ],
+    "rotationPID": [
+      5.0,
+      0.0,
+      0.0
+    ]
+  }
 }

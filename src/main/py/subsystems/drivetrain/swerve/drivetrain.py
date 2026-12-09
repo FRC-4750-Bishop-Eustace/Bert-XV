@@ -27,7 +27,7 @@ from utils import GetFloat, GetObject, GetPID, GetProfiledPID, Logger, constants
 from wpilib import SmartDashboard
 from wpimath.estimator import SwerveDrive4PoseEstimator
 from wpimath.geometry import Pose2d, Rotation2d, Rotation3d, Translation2d
-from wpimath.kinematics import SwerveDrive4Kinematics
+from wpimath.kinematics import ChassisSpeeds, SwerveDrive4Kinematics
 
 from ..drivetrain import Drivetrain
 from ..helpers import CreateEncoders, CreateMotors, MakeChassisSpeeds
@@ -112,6 +112,7 @@ class SwerveDrivetrain(Drivetrain):
             Rotation2d.fromDegrees(self.gyro.GetYaw() or 0.0),
             period,
         )
+        self._last_speeds = speeds
         states = self.kinematics.toSwerveModuleStates(speeds)
         self.kinematics.desaturateWheelSpeeds(states, GetFloat(constants.DRIVETRAIN_CONSTANTS, "maxLateralSpeed"))
 
@@ -119,6 +120,35 @@ class SwerveDrivetrain(Drivetrain):
         self.modules[1].SetDesiredState(states[1])
         self.modules[2].SetDesiredState(states[2])
         self.modules[3].SetDesiredState(states[3])
+
+    def DriveChassisSpeeds(self, speeds: ChassisSpeeds) -> None:
+        discretized = ChassisSpeeds.discretize(speeds, 0.02)
+        self._last_speeds = discretized
+        states = self.kinematics.toSwerveModuleStates(discretized)
+        self.kinematics.desaturateWheelSpeeds(states, GetFloat(constants.DRIVETRAIN_CONSTANTS, "maxLateralSpeed"))
+
+        self.modules[0].SetDesiredState(states[0])
+        self.modules[1].SetDesiredState(states[1])
+        self.modules[2].SetDesiredState(states[2])
+        self.modules[3].SetDesiredState(states[3])
+
+    def ResetPose(self, pose: Pose2d) -> None:
+        self.estimator.resetPosition(
+            (self.gyro.GetRotation() or Rotation3d()).toRotation2d(),
+            (
+                self.modules[0].GetPosition(),
+                self.modules[1].GetPosition(),
+                self.modules[2].GetPosition(),
+                self.modules[3].GetPosition(),
+            ),
+            pose,
+        )
+        self.logger.Debug(
+            "Pose reset",
+            x=round(pose.translation().X(), 3),
+            y=round(pose.translation().Y(), 3),
+            heading=round(pose.rotation().degrees(), 1),
+        )
 
     def Stop(self) -> None:
         if not hasattr(self, "modules"):
@@ -148,3 +178,30 @@ class SwerveDrivetrain(Drivetrain):
 
     def GetRotation(self) -> Rotation2d:
         return self.GetPose().rotation()
+
+    def GetChassisSpeeds(self) -> ChassisSpeeds:
+        return getattr(self, "_last_speeds", ChassisSpeeds())
+
+    def GetMeasuredChassisSpeeds(self) -> ChassisSpeeds:
+        return self.kinematics.toChassisSpeeds(
+            (
+                self.modules[0].GetState(),
+                self.modules[1].GetState(),
+                self.modules[2].GetState(),
+                self.modules[3].GetState(),
+            )
+        )
+
+    def GetModuleTelemetry(self) -> list[list[float]]:
+        rows: list[list[float]] = []
+        for module in self.modules:
+            position = module.GetPosition()
+            state = module.GetState()
+            rows.append(
+                [
+                    round(float(position.distance), 4),
+                    round(float(state.speed), 4),
+                    round(float(state.angle.degrees()), 2),
+                ]
+            )
+        return rows

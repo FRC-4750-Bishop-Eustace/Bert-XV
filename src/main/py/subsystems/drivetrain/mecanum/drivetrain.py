@@ -27,7 +27,12 @@ from utils import GetFloat, GetObject, GetPID, GetProfiledPID, Logger, constants
 from wpilib import SmartDashboard
 from wpimath.estimator import MecanumDrivePoseEstimator
 from wpimath.geometry import Pose2d, Rotation2d, Rotation3d, Translation2d
-from wpimath.kinematics import MecanumDriveKinematics, MecanumDriveWheelPositions
+from wpimath.kinematics import (
+    ChassisSpeeds,
+    MecanumDriveKinematics,
+    MecanumDriveWheelPositions,
+    MecanumDriveWheelSpeeds,
+)
 
 from ..drivetrain import Drivetrain
 from ..helpers import CreateEncoders, CreateMotors, MakeChassisSpeeds
@@ -96,6 +101,7 @@ class MecanumDrivetrain(Drivetrain):
             Rotation2d.fromDegrees(self.gyro.GetYaw() or 0.0),
             period,
         )
+        self._last_speeds = speeds
         states = self.kinematics.toWheelSpeeds(speeds)
         states.desaturate(GetFloat(constants.DRIVETRAIN_CONSTANTS, "maxLateralSpeed"))
 
@@ -103,6 +109,30 @@ class MecanumDrivetrain(Drivetrain):
         self.modules[1].SetDesiredState(states.frontRight)
         self.modules[2].SetDesiredState(states.rearLeft)
         self.modules[3].SetDesiredState(states.rearRight)
+
+    def DriveChassisSpeeds(self, speeds: ChassisSpeeds) -> None:
+        discretized = ChassisSpeeds.discretize(speeds, 0.02)
+        self._last_speeds = discretized
+        states = self.kinematics.toWheelSpeeds(discretized)
+        states.desaturate(GetFloat(constants.DRIVETRAIN_CONSTANTS, "maxLateralSpeed"))
+
+        self.modules[0].SetDesiredState(states.frontLeft)
+        self.modules[1].SetDesiredState(states.frontRight)
+        self.modules[2].SetDesiredState(states.rearLeft)
+        self.modules[3].SetDesiredState(states.rearRight)
+
+    def ResetPose(self, pose: Pose2d) -> None:
+        self.estimator.resetPosition(
+            (self.gyro.GetRotation() or Rotation3d()).toRotation2d(),
+            self.GetWheelPositions(),
+            pose,
+        )
+        self.logger.Debug(
+            "Pose reset",
+            x=round(pose.translation().X(), 3),
+            y=round(pose.translation().Y(), 3),
+            heading=round(pose.rotation().degrees(), 1),
+        )
 
     def Stop(self) -> None:
         if not hasattr(self, "modules"):
@@ -127,3 +157,21 @@ class MecanumDrivetrain(Drivetrain):
 
     def GetRotation(self) -> Rotation2d:
         return self.GetPose().rotation()
+
+    def GetChassisSpeeds(self) -> ChassisSpeeds:
+        return getattr(self, "_last_speeds", ChassisSpeeds())
+
+    def GetMeasuredChassisSpeeds(self) -> ChassisSpeeds:
+        return self.kinematics.toChassisSpeeds(
+            MecanumDriveWheelSpeeds(
+                self.modules[0].GetState(),
+                self.modules[1].GetState(),
+                self.modules[2].GetState(),
+                self.modules[3].GetState(),
+            )
+        )
+
+    def GetModuleTelemetry(self) -> list[list[float]]:
+        return [
+            [round(float(module.GetPosition()), 4), round(float(module.GetState()), 4), 0.0] for module in self.modules
+        ]

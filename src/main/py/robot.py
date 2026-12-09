@@ -62,6 +62,7 @@ class Robot(TimedCommandRobot):
         self.health.Update()
 
     def autonomousInit(self) -> None:
+        self.robot.SetMode("autonomous")
         self._logger.Trace("Autonomous mode started")
 
         if self.autoCmd:
@@ -71,6 +72,7 @@ class Robot(TimedCommandRobot):
         pass
 
     def teleopInit(self) -> None:
+        self.robot.SetMode("teleop")
         self._logger.Trace("Teleoperated mode started")
 
         if self.autoCmd:
@@ -86,6 +88,7 @@ class Robot(TimedCommandRobot):
         pass
 
     def disabledInit(self) -> None:
+        self.robot.SetMode("disabled")
         self._logger.Trace("Disabled mode started")
 
     def disabledPeriodic(self) -> None:
@@ -98,6 +101,7 @@ class Robot(TimedCommandRobot):
         pass
 
     def testInit(self) -> None:
+        self.robot.SetMode("test")
         self._logger.Trace("Test mode started")
 
     def testPeriodic(self) -> None:

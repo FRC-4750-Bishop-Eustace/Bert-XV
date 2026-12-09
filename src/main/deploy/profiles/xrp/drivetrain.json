@@ -94,5 +94,23 @@
   "angularFeedforward": [
     0.0,
     0.0
-  ]
+  ],
+  "pathplanner": {
+    "robotMassKg": 2.0,
+    "robotMOI": 0.1,
+    "wheelCOF": 1.0,
+    "driveMotorType": "CIM",
+    "driveCurrentLimit": 10.0,
+    "maxDriveSpeed": 0.3,
+    "translationPID": [
+      5.0,
+      0.0,
+      0.0
+    ],
+    "rotationPID": [
+      5.0,
+      0.0,
+      0.0
+    ]
+  }
 }

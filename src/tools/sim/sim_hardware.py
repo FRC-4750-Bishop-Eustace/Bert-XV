@@ -534,6 +534,14 @@ class SimWorld:
     def reset_pose(self, pose: Pose2d | None = None) -> Pose2d:
         with self.lock:
             target = pose or self.field.alliance_start_pose("blue", 1)
+            margin = max(0.0, self.half_length)
+            target = Pose2d(
+                Translation2d(
+                    min(max(margin, target.translation().X()), max(margin, self.field.length - margin)),
+                    min(max(margin, target.translation().Y()), max(margin, self.field.width - margin)),
+                ),
+                target.rotation(),
+            )
             self.pose = target
             self.start_pose = target
             self.heading_offset = target.rotation().radians()
@@ -590,10 +598,6 @@ class SimWorld:
                 self.omega = 0.0
 
             heading = self.pose.rotation().radians()
-            cos_heading = math.cos(heading)
-            sin_heading = math.sin(heading)
-            field_vx = cos_heading * self.vx - sin_heading * self.vy
-            field_vy = sin_heading * self.vx + cos_heading * self.vy
 
             # Rotate the chassis velocity into the field frame using the
             # midpoint heading for a stable, second-order accurate integration.
@@ -601,8 +605,27 @@ class SimWorld:
             mid_heading = heading + self.omega * dt * 0.5
             field_vx = math.cos(mid_heading) * self.vx - math.sin(mid_heading) * self.vy
             field_vy = math.sin(mid_heading) * self.vx + math.cos(mid_heading) * self.vy
-            new_x = self.pose.translation().X() + field_vx * dt
-            new_y = self.pose.translation().Y() + field_vy * dt
+            raw_x = self.pose.translation().X() + field_vx * dt
+            raw_y = self.pose.translation().Y() + field_vy * dt
+
+            # The field walls are solid: keep the robot center at least a
+            # half-length inside the boundary and cancel any velocity
+            # pushing through the wall so the robot slides along it.
+            margin = max(0.0, self.half_length)
+            max_x = max(margin, self.field.length - margin)
+            max_y = max(margin, self.field.width - margin)
+            new_x = min(max_x, max(margin, raw_x))
+            new_y = min(max_y, max(margin, raw_y))
+
+            if new_x != raw_x or new_y != raw_y:
+                if new_x != raw_x:
+                    field_vx = 0.0
+                if new_y != raw_y:
+                    field_vy = 0.0
+                cos_h = math.cos(heading)
+                sin_h = math.sin(heading)
+                self.vx = cos_h * field_vx + sin_h * field_vy
+                self.vy = -sin_h * field_vx + cos_h * field_vy
 
             self.pose = Pose2d(Translation2d(new_x, new_y), Rotation2d(next_heading))
             self.sim_time += dt

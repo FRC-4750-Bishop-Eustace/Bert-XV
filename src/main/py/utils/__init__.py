@@ -47,12 +47,29 @@ from .constants import (
 from .controller import Controller
 from .health import Health
 from .logger import AddLogListener, Logger, LogLevel, RemoveLogListener
+from .pathplanner import (
+    BuildAuto,
+    BuildHolonomicController,
+    BuildRobotConfig,
+    ConfigurePathPlanner,
+    IsPathPlannerConfigured,
+    ListAutoNames,
+    ListPathNames,
+    LoadPath,
+    ShouldFlipPath,
+    WriteGUISettings,
+)
 from .profile_selector import ProfileSelector
+from .telemetry import TelemetryRecorder
 from .uuid import GetLogDirectory, NewUUID
 
 __all__ = [
     "AddLogListener",
     "AutonomousSelector",
+    "BuildAuto",
+    "BuildHolonomicController",
+    "BuildRobotConfig",
+    "ConfigurePathPlanner",
     "Constants",
     "Controller",
     "GetBool",
@@ -76,10 +93,17 @@ __all__ = [
     "GetTranslation3d",
     "Health",
     "InitializeConstants",
+    "IsPathPlannerConfigured",
+    "ListAutoNames",
+    "ListPathNames",
     "LoadConstants",
+    "LoadPath",
     "LogLevel",
     "Logger",
     "NewUUID",
     "ProfileSelector",
     "RemoveLogListener",
+    "ShouldFlipPath",
+    "TelemetryRecorder",
+    "WriteGUISettings",
 ]

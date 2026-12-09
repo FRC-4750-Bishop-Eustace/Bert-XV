@@ -28,6 +28,7 @@ from hardware import IMU
 from utils import GetString, Logger, constants
 from wpimath.controller import ProfiledPIDController
 from wpimath.geometry import Pose2d, Rotation2d, Translation2d
+from wpimath.kinematics import ChassisSpeeds
 
 from ..subsystem_base import SubsystemBase
 
@@ -72,6 +73,10 @@ class Drivetrain(SubsystemBase):
     def Drive(self, x: float, y: float, theta: float, field_relative: bool, period: float = 0.02) -> None:
         raise NotImplementedError
 
+    def DriveChassisSpeeds(self, speeds: ChassisSpeeds) -> None:
+        """Drive with robot-relative chassis speeds (e.g. from PathPlanner)"""
+        raise NotImplementedError
+
     def Stop(self) -> None:
         raise NotImplementedError
 
@@ -83,3 +88,19 @@ class Drivetrain(SubsystemBase):
 
     def GetRotation(self) -> Rotation2d:
         raise NotImplementedError
+
+    def GetChassisSpeeds(self) -> ChassisSpeeds:
+        """The last commanded (discretized) chassis speeds, for telemetry"""
+        return ChassisSpeeds()
+
+    def GetMeasuredChassisSpeeds(self) -> ChassisSpeeds:
+        """Robot-relative chassis speeds measured from the modules, for feedback loops"""
+        return ChassisSpeeds()
+
+    def ResetPose(self, pose: Pose2d) -> None:
+        """Reset the pose estimator to ``pose`` (keeping the current gyro heading)"""
+        raise NotImplementedError
+
+    def GetModuleTelemetry(self) -> list[list[float]]:
+        """Per-module ``[distance_m, speed_mps, angle_deg]`` rows, for telemetry"""
+        return []

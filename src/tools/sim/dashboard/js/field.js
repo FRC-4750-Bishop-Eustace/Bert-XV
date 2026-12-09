@@ -8,15 +8,29 @@ const ALLIANCE_COLORS = {
     red: { hex: "#ff5b6e", css: "#ff5b6e", soft: "rgba(255,91,110,.22)", glow: "rgba(255,91,110,.55)" },
 };
 
-function canvasLabel(text, color = "#ffffff", background = "rgba(12,15,21,.82)") {
+function roundRectPath(context, x, y, width, height, radius) {
+    const r = Math.min(radius, width / 2, height / 2);
+    context.beginPath();
+    context.moveTo(x + r, y);
+    context.lineTo(x + width - r, y);
+    context.arcTo(x + width, y, x + width, y + r, r);
+    context.lineTo(x + width, y + height - r);
+    context.arcTo(x + width, y + height, x + width - r, y + height, r);
+    context.lineTo(x + r, y + height);
+    context.arcTo(x, y + height, x, y + height - r, r);
+    context.lineTo(x, y + r);
+    context.arcTo(x, y, x + r, y, r);
+    context.closePath();
+}
+
+function canvasLabel(text, color = "#ffffff", background = "rgba(12,15,21,.85)") {
     const canvas = document.createElement("canvas");
     canvas.width = 128;
     canvas.height = 64;
     const context = canvas.getContext("2d");
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = background;
-    context.beginPath();
-    context.roundRect(6, 10, 116, 44, 12);
+    roundRectPath(context, 6, 10, 116, 44, 12);
     context.fill();
     context.strokeStyle = color;
     context.lineWidth = 3;
@@ -128,14 +142,55 @@ class Field3D {
         );
         this.fieldGroup.add(midline);
 
-        const tagMaterial = new THREE.MeshStandardMaterial({
-            color: 0xf3a63b,
-            emissive: 0x5b3004,
-            emissiveIntensity: 0.7,
-            roughness: 0.5,
-        });
-        const tagGeometry = new THREE.BoxGeometry(0.18, 0.36, 0.05);
+        this.tagGroup = new THREE.Group();
+        this.fieldGroup.add(this.tagGroup);
+        this._refreshTags();
+
+        this._buildStartMarkers();
+        this._buildVisionCone();
+    }
+
+    _refreshTags() {
+        if (!this.tagGroup) return;
+        // Dispose the previous tag meshes so a rebuild never leaks GPU
+        // resources or leaves stale tags behind.
+        for (const child of [...this.tagGroup.children]) {
+            this.tagGroup.remove(child);
+            child.traverse((node) => {
+                if (node.geometry) node.geometry.dispose();
+                const materials = Array.isArray(node.material) ? node.material : [node.material];
+                for (const material of materials) {
+                    if (!material) continue;
+                    if (material.map) material.map.dispose();
+                    material.dispose();
+                }
+            });
+        }
         this.tags = new Map();
+
+        const tagMaterial = new THREE.MeshStandardMaterial({
+            color: 0xffb84d,
+            emissive: 0x8a4d08,
+            emissiveIntensity: 1.0,
+            roughness: 0.45,
+        });
+        const poleMaterial = new THREE.MeshStandardMaterial({
+            color: 0x8a6a3b,
+            emissive: 0x33240c,
+            emissiveIntensity: 0.6,
+            roughness: 0.7,
+        });
+        const ringMaterial = new THREE.MeshBasicMaterial({
+            color: 0xffb84d,
+            transparent: true,
+            opacity: 0.75,
+            side: THREE.DoubleSide,
+        });
+        // Rendered larger than the physical 6" tag so every tag stays
+        // locatable from the default orbit distance.
+        const plateGeometry = new THREE.BoxGeometry(0.38, 0.52, 0.06);
+        const ringGeometry = new THREE.RingGeometry(0.2, 0.3, 28);
+
         for (const tag of this.store.field.tags || []) {
             const group = new THREE.Group();
             // Y is up in the Three.js scene; use the official tag height when
@@ -143,20 +198,29 @@ class Field3D {
             const height = Number.isFinite(Number(tag.z)) ? Number(tag.z) : 0.4;
             group.position.set(tag.x, height, -tag.y);
             group.rotation.y = THREE.MathUtils.degToRad(tag.yaw);
-            const plate = new THREE.Mesh(tagGeometry, tagMaterial);
+
+            const plate = new THREE.Mesh(plateGeometry, tagMaterial);
             group.add(plate);
+
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, height, 8), poleMaterial);
+            pole.position.set(0, -height / 2, 0);
+            group.add(pole);
+
+            const ring = new THREE.Mesh(ringGeometry, ringMaterial);
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.set(0, -height + 0.02, 0);
+            group.add(ring);
+
             const sprite = new THREE.Sprite(
-                new THREE.SpriteMaterial({ map: canvasLabel(String(tag.id), "#ffd28d"), depthTest: true, transparent: true }),
+                new THREE.SpriteMaterial({ map: canvasLabel(String(tag.id), "#ffe1a8"), depthTest: false, transparent: true }),
             );
-            sprite.scale.set(0.8, 0.4, 1);
-            sprite.position.set(0, 0.52, 0);
+            sprite.scale.set(1.15, 0.575, 1);
+            sprite.position.set(0, 0.72, 0);
             group.add(sprite);
-            this.fieldGroup.add(group);
+
+            this.tagGroup.add(group);
             this.tags.set(tag.id, group);
         }
-
-        this._buildStartMarkers();
-        this._buildVisionCone();
     }
 
     _buildStartMarkers() {
@@ -239,6 +303,26 @@ class Field3D {
         this.startLine.rotation.x = -Math.PI / 2;
         this.startLine.position.y = 0.02;
         this.scene.add(this.startLine);
+
+        // Recorded ("ghost") robot shown during playback/re-simulation.
+        this.ghostLine = new THREE.LineSegments(
+            new THREE.EdgesGeometry(new THREE.BoxGeometry(0.8, 0.34, 0.84)),
+            new THREE.LineDashedMaterial({ color: 0xffb84d, dashSize: 0.09, gapSize: 0.07, transparent: true, opacity: 0.95 }),
+        );
+        this.ghostLine.position.y = 0.17;
+        this.ghostLine.computeLineDistances();
+        this.ghostLine.visible = false;
+        this.scene.add(this.ghostLine);
+
+        // Pose trail polyline (live or replayed path).
+        this.trailLine = new THREE.Line(
+            new THREE.BufferGeometry(),
+            new THREE.LineBasicMaterial({ color: 0xffd37d, transparent: true, opacity: 0.55 }),
+        );
+        this.trailLine.frustumCulled = false;
+        this.trailLine.visible = false;
+        this.scene.add(this.trailLine);
+        this._trailBuiltVersion = -1;
     }
 
     _bindControls() {
@@ -304,12 +388,42 @@ class Field3D {
 
     update(runtime) {
         if (!this.ready) return;
+        // The scene may have been built before the hello frame delivered
+        // the field layout; rebuild the tags once they arrive.
+        const tagCount = (this.store.field.tags || []).length;
+        if (!this.tags || this.tags.size !== tagCount) this._refreshTags();
         const world = runtime.world || {};
-        const pose = runtime.pose || world.true || { x: 0, y: 0, heading: 0 };
+        const livePose = runtime.pose || world.true || { x: 0, y: 0, heading: 0 };
+        const replay = runtime.replay;
+        const ghost = replay?.active ? replay.pose : null;
+        const pose = ghost && !replay.resim ? ghost : livePose;
         const alliance = runtime.alliance === "red" ? "red" : "blue";
         this.bodyMaterial.color.set(ALLIANCE_COLORS[alliance].hex);
         this.robotGroup.position.set(pose.x, 0.02, -pose.y);
         this.robotGroup.rotation.y = THREE.MathUtils.degToRad(pose.heading || 0);
+
+        if (this.ghostLine) {
+            const showGhost = Boolean(ghost && replay.resim);
+            this.ghostLine.visible = showGhost;
+            if (showGhost) {
+                this.ghostLine.position.set(ghost.x, 0.19, -ghost.y);
+                this.ghostLine.rotation.y = THREE.MathUtils.degToRad(ghost.heading || 0);
+            }
+        }
+        if (this.trailLine && this._trailBuiltVersion !== this.store.trailVersion) {
+            this._trailBuiltVersion = this.store.trailVersion;
+            const trail = this.store.trail || [];
+            this.trailLine.visible = trail.length > 1;
+            if (trail.length > 1) {
+                const positions = new Float32Array(trail.length * 3);
+                trail.forEach((point, index) => {
+                    positions[index * 3] = point.x;
+                    positions[index * 3 + 1] = 0.03;
+                    positions[index * 3 + 2] = -point.y;
+                });
+                this.trailLine.geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+            }
+        }
 
         const estimate = runtime.estimate;
         if (estimate) {
@@ -603,7 +717,8 @@ class Field2D {
             ctx.stroke();
         }
 
-        // AprilTags.
+        // AprilTags.  Drawn at physical scale (with a minimum pixel size)
+        // and always labelled so every tag is locatable at any zoom.
         const observed = new Set();
         for (const camera of this.store.runtime?.world?.cameras || []) {
             for (const item of camera.tags || []) observed.add(item.id);
@@ -612,27 +727,44 @@ class Field2D {
             const x = this.px(tag.x);
             const y = this.py(tag.y);
             const seen = observed.has(tag.id);
+            const halfW = Math.max(10, 0.2 * this.scale);
+            const halfH = Math.max(13, 0.26 * this.scale);
+
+            // Ground pin marking the tag's floor position.
+            ctx.fillStyle = seen ? "#ffd37d" : "rgba(243,166,59,.85)";
+            ctx.beginPath();
+            ctx.arc(x, y, 3, 0, Math.PI * 2);
+            ctx.fill();
+
             ctx.save();
             ctx.translate(x, y);
             ctx.rotate((-tag.yaw * Math.PI) / 180);
-            ctx.fillStyle = seen ? "#ffd37d" : "#c58a3d";
-            ctx.strokeStyle = seen ? "#fff2cf" : "rgba(0,0,0,.4)";
-            ctx.lineWidth = 1;
+            ctx.fillStyle = seen ? "#ffd37d" : "#f3a63b";
+            ctx.strokeStyle = "#191006";
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.roundRect(-4, -8, 8, 16, 2);
+            ctx.rect(-halfW, -halfH, halfW * 2, halfH * 2);
             ctx.fill();
             ctx.stroke();
+            // Inner aperture keeps the plate readable as a tag, not a blob.
+            ctx.strokeStyle = "rgba(25,16,6,.55)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(-halfW * 0.45, -halfH * 0.45, halfW * 0.9, halfH * 0.9);
             ctx.restore();
 
-            if (this.zoom > 1.6 || seen) {
-                ctx.fillStyle = seen ? "#ffe2a8" : "rgba(255,211,125,.6)";
-                ctx.font = "600 10px ui-monospace, monospace";
-                ctx.textAlign = "center";
-                ctx.fillText(String(tag.id), x, y - 11);
-            }
+            // ID label with a dark backing pill, visible at every zoom.
+            const label = String(tag.id);
+            ctx.font = "700 11px ui-monospace, monospace";
+            const labelW = ctx.measureText(label).width + 8;
+            ctx.fillStyle = "rgba(10,13,18,.85)";
+            ctx.fillRect(x - labelW / 2, y - halfH - 20, labelW, 15);
+            ctx.fillStyle = seen ? "#ffe2a8" : "#ffcf87";
+            ctx.textAlign = "center";
+            ctx.fillText(label, x, y - halfH - 8);
+
             if (seen && pose) {
-                ctx.strokeStyle = "rgba(255,211,125,.28)";
-                ctx.lineWidth = 1;
+                ctx.strokeStyle = "rgba(255,211,125,.4)";
+                ctx.lineWidth = 1.2;
                 ctx.beginPath();
                 ctx.moveTo(this.px(pose.x), this.py(pose.y));
                 ctx.lineTo(x, y);
@@ -640,12 +772,23 @@ class Field2D {
             }
         }
 
-        // Robot.
-        if (pose) {
-            this._drawRobot(pose, color, 1, false);
+        // Pose trail (live or replayed path).
+        this._drawTrail();
+
+        // Robot.  During ghost playback without re-simulation the recorded
+        // pose is the robot; during re-simulation the live robot stays
+        // solid and the ghost is drawn dashed on top for comparison.
+        const replay = this.store.runtime?.replay;
+        const ghost = replay?.active ? replay.pose : null;
+        const robotPose = ghost && !replay.resim ? ghost : pose;
+        if (robotPose) {
+            this._drawRobot(robotPose, color, 1, false);
         }
         const estimate = this.store.runtime?.estimate;
         if (estimate) this._drawRobot(estimate, { ...color, css: "#9be7ff", soft: "rgba(155,231,255,.08)" }, 0.9, true);
+        if (ghost && replay.resim) {
+            this._drawRobot(ghost, { ...color, css: "#ffb84d", soft: "rgba(255,184,77,.08)" }, 0.9, true);
+        }
 
         ctx.restore();
 
@@ -687,8 +830,7 @@ class Field2D {
             ctx.shadowBlur = 18;
             ctx.strokeStyle = "rgba(255,255,255,.9)";
             ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.roundRect(-0.39 * scale, -0.42 * scale, 0.78 * scale, 0.84 * scale, 5);
+            roundRectPath(ctx, -0.39 * scale, -0.42 * scale, 0.78 * scale, 0.84 * scale, 5);
             ctx.fill();
             ctx.stroke();
             ctx.shadowBlur = 0;
@@ -700,6 +842,24 @@ class Field2D {
             ctx.closePath();
             ctx.fill();
         }
+        ctx.restore();
+    }
+
+    _drawTrail() {
+        const trail = this.store.trail || [];
+        if (trail.length < 2) return;
+        const ctx = this.context;
+        ctx.save();
+        ctx.strokeStyle = "rgba(255,211,125,.55)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        trail.forEach((point, index) => {
+            const x = this.px(point.x);
+            const y = this.py(point.y);
+            if (index === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
         ctx.restore();
     }
 
@@ -928,6 +1088,40 @@ export class FieldView {
             "Reset to station pose",
         );
 
+        this.replaySelect = el("select", { class: "select", "aria-label": "Telemetry session" });
+        this.replayLoadButton = el("button", { class: "button button-tonal", onclick: () => this.store.replayLoad(this.replaySelect.value) }, "Load session");
+        this.replayPlayLabel = el("span", {}, "Play");
+        this.replayPlayButton = el(
+            "button",
+            { class: "button button-primary", onclick: () => this.store.replayPlay(!this.store.runtime?.replay?.playing) },
+            icon("play", 16),
+            this.replayPlayLabel,
+        );
+        this.replayScrub = el("input", { class: "replay-scrub", type: "range", min: "0", max: "1000", value: "0", "aria-label": "Replay position" });
+        this.replayScrub.addEventListener("input", () => {
+            const duration = num(this.store.runtime?.replay?.duration, 0);
+            this.store.replaySeek((Number(this.replayScrub.value) / 1000) * duration);
+        });
+        this.replayTime = el("span", { class: "monospace replay-time" }, "0:00 / 0:00");
+        this.replayRate = el(
+            "select",
+            { class: "select compact-select", "aria-label": "Playback rate" },
+            el("option", { value: "0.25" }, "0.25×"),
+            el("option", { value: "0.5" }, "0.5×"),
+            el("option", { value: "1" }, "1×"),
+            el("option", { value: "2" }, "2×"),
+            el("option", { value: "4" }, "4×"),
+        );
+        this.replayRate.addEventListener("change", () => this.store.replayRate(Number(this.replayRate.value)));
+        this.replayResimLabel = el("span", {}, "Re-simulate inputs");
+        this.replayResimButton = el(
+            "button",
+            { class: "button button-tonal wide", onclick: () => this.store.replayResim(!this.store.runtime?.replay?.resim) },
+            icon("refresh", 16),
+            this.replayResimLabel,
+        );
+        this.replayInfo = el("div", { class: "replay-info" }, "No session loaded.");
+
         return el(
             "aside",
             { class: "field-drawer", "aria-label": "Field controls" },
@@ -972,6 +1166,20 @@ export class FieldView {
                     ),
                     this.cameraList,
                     this.tagList,
+                ),
+                el(
+                    "details",
+                    { class: "drawer-section disclosure" },
+                    el("summary", {}, "Replay & re-simulation"),
+                    el(
+                        "div",
+                        { class: "replay-stack" },
+                        el("div", { class: "replay-row" }, this.replaySelect, this.replayLoadButton),
+                        el("div", { class: "replay-row" }, this.replayPlayButton, this.replayScrub, this.replayRate),
+                        el("div", { class: "drawer-row between" }, this.replayTime, el("span", { class: "muted small" }, "Dashed = recorded ghost")),
+                        this.replayResimButton,
+                        this.replayInfo,
+                    ),
                 ),
                 el(
                     "details",
@@ -1137,6 +1345,11 @@ export class FieldView {
         if (!this.root) return;
         this._syncControls();
         this._updateProfiles();
+        const replay = this.store.runtime?.replay;
+        const effectivePose =
+            replay?.active && !replay.resim ? replay.pose : this.store.runtime?.pose || this.store.runtime?.world?.true;
+        this.store.pushTrail(effectivePose);
+        this._syncReplay();
         this._updateInfo();
         this.dirty = true;
         this._syncVisible();
@@ -1169,6 +1382,57 @@ export class FieldView {
         const vision = this.store.settings.vision || {};
         if (this.fovInput && document.activeElement !== this.fovInput) this.fovInput.value = String(num(vision.fov, 70));
         if (this.maxInput && document.activeElement !== this.maxInput) this.maxInput.value = String(num(vision.maxDistance, 8));
+    }
+
+    _syncReplay() {
+        if (!this.replaySelect) return;
+        const replay = this.store.runtime?.replay || {};
+        const files = Array.isArray(replay.files) ? replay.files : [];
+        const signature = files.map((file) => file.name).join("|");
+        if (this.replaySelect.dataset.signature !== signature) {
+            const current = this.replaySelect.value;
+            this.replaySelect.innerHTML = "";
+            if (!files.length) {
+                this.replaySelect.append(el("option", { value: "" }, "No telemetry sessions"));
+            }
+            for (const file of files) {
+                this.replaySelect.append(el("option", { value: file.name }, file.name));
+            }
+            this.replaySelect.dataset.signature = signature;
+            if (current && files.some((file) => file.name === current)) this.replaySelect.value = current;
+        }
+        const active = Boolean(replay.active);
+        if (active && replay.name && document.activeElement !== this.replaySelect) {
+            this.replaySelect.value = replay.name;
+        }
+        for (const control of [this.replayPlayButton, this.replayScrub, this.replayRate, this.replayResimButton]) {
+            if (control) control.disabled = !active;
+        }
+        const clock = (seconds) => {
+            const total = Math.max(0, Math.floor(num(seconds, 0)));
+            return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+        };
+        if (active) {
+            const duration = num(replay.duration, 0);
+            if (document.activeElement !== this.replayScrub) {
+                this.replayScrub.value = String(duration > 0 ? Math.round((1000 * num(replay.t, 0)) / duration) : 0);
+            }
+            setText(this.replayTime, `${clock(replay.t)} / ${clock(duration)}`);
+            setText(this.replayPlayLabel, replay.playing ? "Pause" : "Play");
+            if (document.activeElement !== this.replayRate) this.replayRate.value = String(replay.rate ?? 1);
+            setText(this.replayResimLabel, replay.resim ? "Stop re-simulation" : "Re-simulate inputs");
+            const pose = replay.pose || {};
+            const divergence = replay.resim && replay.error != null ? ` · divergence ${fixed(replay.error, 2)} m` : "";
+            setText(
+                this.replayInfo,
+                `${replay.name} · ${replay.mode || ""} · ghost ${fixed(pose.x, 2)}, ${fixed(pose.y, 2)} · ${fixed(pose.heading, 1)}°${divergence}`,
+            );
+        } else {
+            setText(this.replayTime, "0:00 / 0:00");
+            setText(this.replayPlayLabel, "Play");
+            setText(this.replayResimLabel, "Re-simulate inputs");
+            setText(this.replayInfo, "No session loaded. Sessions recorded by the robot appear here; copy a telemetry_*.jsonl from the roboRIO (SCP) into the telemetry folder to replay it.");
+        }
     }
 
     _updateProfiles() {

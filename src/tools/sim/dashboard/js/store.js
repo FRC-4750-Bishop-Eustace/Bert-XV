@@ -46,6 +46,8 @@ export class Store {
         this._historyRequested = false;
         this._historyTimer = 0;
         this._gapTimer = 0;
+        this.trail = [];
+        this.trailVersion = 0;
     }
 
     // ------------------------------------------------------------------
@@ -454,6 +456,58 @@ export class Store {
         const value = clamp(rate, 10, 120);
         this.updateSettings({ simRate: value }, { immediate: true });
         this.send("runtime.simRate", { rate: value });
+    }
+
+    // ------------------------------------------------------------------
+    // Replay / re-simulation
+    // ------------------------------------------------------------------
+
+    replayLoad(name) {
+        if (name) this.send("replay.load", { name });
+    }
+
+    replayUnload() {
+        this.send("replay.unload", {});
+    }
+
+    replayPlay(playing) {
+        this.send("replay.play", { playing: Boolean(playing) });
+    }
+
+    replaySeek(t) {
+        this.send("replay.seek", { t: Math.max(0, Number(t) || 0) });
+    }
+
+    replayRate(rate) {
+        this.send("replay.rate", { rate: clamp(Number(rate) || 1, 0.05, 8) });
+    }
+
+    replayResim(enabled) {
+        this.send("replay.resim", { enabled: Boolean(enabled) });
+    }
+
+    pushTrail(pose) {
+        if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.y)) return;
+        if (!this.trail) {
+            this.trail = [];
+            this.trailVersion = 0;
+        }
+        const last = this.trail[this.trail.length - 1];
+        if (last) {
+            const dx = pose.x - last.x;
+            const dy = pose.y - last.y;
+            const distance = Math.hypot(dx, dy);
+            if (distance > 1.0) {
+                // Pose reset or replay seek: start a fresh trail segment.
+                this.trail = [];
+                this.trailVersion += 1;
+            } else if (distance < 0.02) {
+                return;
+            }
+        }
+        this.trail.push({ x: pose.x, y: pose.y, heading: pose.heading || 0 });
+        if (this.trail.length > 4000) this.trail.splice(0, this.trail.length - 4000);
+        this.trailVersion += 1;
     }
 
     configureVision(fov, maxDistance) {

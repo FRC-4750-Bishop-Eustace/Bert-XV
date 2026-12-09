@@ -32,6 +32,7 @@ VENDOR_LIBRARIES: Final[dict[str, str]] = {
     "ntcore": "NetworkTables",
     "photonlibpy": "PhotonLib",
     "robotpy_apriltag": "AprilTag",
+    "pathplannerlib": "PathPlanner",
     "urcl": "URCL",
     "xrp": "XRP",
 }

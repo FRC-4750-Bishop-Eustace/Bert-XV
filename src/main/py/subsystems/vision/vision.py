@@ -33,6 +33,8 @@ class Vision(SubsystemBase):
     def __init__(self, parent: "Logger", drivetrain: "Drivetrain") -> None:
         super().__init__(parent, "vision")
         self.drivetrain = drivetrain
+        self._last_measurement: AprilTagData | None = None
+        self._last_stddevs: tuple[float, float, float] = (1.0, 1.0, 1.0)
 
     def Initialize(self) -> None:
         self.block = False
@@ -94,3 +96,20 @@ class Vision(SubsystemBase):
             if data is not None:
                 self.drivetrain.estimator.setVisionMeasurementStdDevs(self.stddevs)
                 self.drivetrain.estimator.addVisionMeasurement(data.pose, data.timestamp)
+                self._last_measurement = data
+                self._last_stddevs = self.stddevs
+
+    def GetLastMeasurement(self) -> list[float] | None:
+        """Latest accepted vision measurement as ``[x, y, heading_deg, t, tags, dist]``"""
+
+        data = self._last_measurement
+        if data is None:
+            return None
+        return [
+            round(float(data.pose.X()), 4),
+            round(float(data.pose.Y()), 4),
+            round(float(data.pose.rotation().degrees()), 2),
+            round(float(data.timestamp), 4),
+            float(data.tagCount),
+            round(float(data.cameraDistance), 4),
+        ]

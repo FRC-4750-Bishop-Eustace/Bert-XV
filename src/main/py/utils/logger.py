@@ -159,6 +159,17 @@ class Logger:
             if self.file is not None:
                 print(line, file=self.file, flush=True)
 
+    def Telemetry(self, name: str, value: Any, **fields: Any) -> None:
+        """Record one structured telemetry datum (pykit-style ``log()``).
+
+        Periodic high-rate samples are written by the telemetry recorder to
+        its JSONL sink; sparse lifecycle events (session start/end, cleanup
+        requests, recording pauses) also pass through here so they land in
+        the regular log stream and in every registered log listener.
+        """
+
+        self.Log(LogLevel.TRACE, f"telemetry:{name}", telemetry=name, value=value, **fields)
+
     def Trace(self, msg: str, **fields: Any) -> None:
         self.Log(LogLevel.TRACE, msg, **fields)
 

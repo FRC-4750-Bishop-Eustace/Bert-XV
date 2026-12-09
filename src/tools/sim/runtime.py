@@ -43,6 +43,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import importlib.util
+import os
 import sys
 import threading
 import time
@@ -50,11 +51,12 @@ from pathlib import Path
 from typing import Any
 
 from wpilib.simulation import DriverStationSim, stepTiming
-from wpimath.geometry import Pose2d, Rotation2d, Rotation3d
+from wpimath.geometry import Pose2d, Rotation2d, Rotation3d, Translation2d
 
 from .controllers import ControllerManager
 from .field import FieldMap
 from .nt_bridge import NtBridge
+from .replay import ReplayEngine
 from .settings import SettingsStore
 from .sim_hardware import SimWorld, install_hardware, install_physics_hooks
 
@@ -134,6 +136,17 @@ class RobotRuntime:
         self._ready_event = threading.Event()
         self._init_event = threading.Event()
 
+        telemetry_env = os.environ.get("BERTXV_TELEMETRY_DIR", "").strip()
+        if telemetry_env:
+            self.telemetry_dir = Path(telemetry_env)
+        else:
+            self.telemetry_dir = settings.path.parent / "telemetry"
+        self.replay = ReplayEngine(self.telemetry_dir, logger)
+        self._resim = False
+        self._pending_resim: bool | None = None
+        self._resim_last_t: float | None = None
+        self._replay_last_wall: float | None = None
+
         self._started = False
         self._ready = False
         self._robot: Any = None
@@ -192,6 +205,7 @@ class RobotRuntime:
             return
 
         self._stop_event.set()
+        self._resim = False
         thread = self._driver_thread
         if thread is not None and thread.is_alive():
             thread.join(timeout=8.0)
@@ -219,6 +233,16 @@ class RobotRuntime:
         self._robot_thread = None
         if thread is not None and thread.is_alive():
             thread.join(timeout=5.0)
+
+        # Finalize the outgoing session's telemetry file (session_end)
+        # before a restart creates a new recorder.
+        container = getattr(robot, "robot", None) if robot is not None else None
+        close = getattr(container, "Close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception as error:  # pragma: no cover - shutdown safety
+                self.logger.Warning("Could not close robot container", error=str(error))
 
         try:
             from commands2 import CommandScheduler
@@ -296,6 +320,71 @@ class RobotRuntime:
             self._pending_vision = (float(fov), float(max_distance))
         self.settings.update({"vision": {"fov": float(fov), "maxDistance": float(max_distance)}})
 
+    # ------------------------------------------------------------------
+    # Replay / re-simulation control surface
+    # ------------------------------------------------------------------
+
+    def replay_files(self) -> list[dict[str, Any]]:
+        return self.replay.files()
+
+    def load_replay(self, name: str) -> dict[str, Any]:
+        with self._control_lock:
+            self._pending_resim = False
+            self._resim = False
+        return self.replay.load(name)
+
+    def unload_replay(self) -> None:
+        with self._control_lock:
+            self._pending_resim = False
+            self._resim = False
+        self.replay.unload()
+
+    def replay_set_playing(self, playing: bool) -> None:
+        self.replay.set_playing(bool(playing))
+
+    def replay_seek(self, t: float) -> None:
+        self.replay.seek(float(t))
+
+    def replay_set_rate(self, rate: float) -> None:
+        self.replay.set_rate(float(rate))
+
+    def replay_set_resim(self, enabled: bool) -> None:
+        with self._control_lock:
+            self._pending_resim = bool(enabled)
+
+    def _apply_resim_inputs(self, inputs: dict[str, Any]) -> None:
+        """Feed one recorded input frame into the live controller manager."""
+
+        recorded_ports = self.replay.controller_ports()
+        current_ports: dict[str, int] = {}
+        for port, state in enumerate(getattr(self.controllers, "_states", [])):
+            config = getattr(state, "config", None)
+            name = getattr(config, "name", None)
+            if name:
+                current_ports[str(name)] = port
+
+        for name, raw in inputs.items():
+            if not isinstance(raw, dict):
+                continue
+            resolved_port = current_ports.get(str(name), recorded_ports.get(str(name)))
+            if resolved_port is None or not 0 <= resolved_port < 6:
+                continue
+            port = resolved_port
+            axes = {
+                index: float(value)
+                for index, value in enumerate(raw.get("axes") or [])
+                if isinstance(value, (int, float))
+            }
+            mask = raw.get("buttons", 0)
+            mask = int(mask) if isinstance(mask, int) else 0
+            buttons = {index + 1: bool(mask >> index & 1) for index in range(max(0, mask.bit_length()))}
+            povs = {
+                index: int(value)
+                for index, value in enumerate(raw.get("povs") or [])
+                if isinstance(value, (int, float))
+            }
+            self.controllers.apply_input(port, axes=axes, buttons=buttons, povs=povs, connected=True)
+
     def _start_pose(self) -> Pose2d:
         return self.field.alliance_start_pose(self._alliance, self._station)
 
@@ -359,6 +448,58 @@ class RobotRuntime:
                     self._stop_event.set()
                     break
 
+                # Replay clock (ghost playback) and recorded-input
+                # re-simulation.  Both run here so every robot mutation
+                # stays on the driver thread.
+                now_wall = time.perf_counter()
+                if self._replay_last_wall is None:
+                    self._replay_last_wall = now_wall
+                replay_dt = now_wall - self._replay_last_wall
+                self._replay_last_wall = now_wall
+                self.replay.advance(replay_dt)
+
+                if self._pending_resim is not None:
+                    self._resim = self._pending_resim
+                    self._pending_resim = None
+                    self._resim_last_t = None
+                    if self._resim and self.replay.active:
+                        resim_start = self.replay.start_pose()
+                        if resim_start is not None:
+                            self._apply_pose(
+                                Pose2d(
+                                    Translation2d(resim_start[0], resim_start[1]),
+                                    Rotation2d.fromDegrees(resim_start[2]),
+                                )
+                            )
+                    self.logger.Info("Re-simulation requested", enabled=self._resim)
+
+                if self._resim and self.replay.active:
+                    frame = self.replay.frame_at()
+                    if frame:
+                        if self._resim_last_t is None or abs(self.replay.t - self._resim_last_t) > 0.5:
+                            ghost = frame.get("pose") or {}
+                            self._apply_pose(
+                                Pose2d(
+                                    Translation2d(float(ghost.get("x", 0.0)), float(ghost.get("y", 0.0))),
+                                    Rotation2d.fromDegrees(float(ghost.get("heading", 0.0))),
+                                )
+                            )
+                        self._resim_last_t = self.replay.t
+                        self._apply_resim_inputs(frame.get("inputs") or {})
+                        recorded_mode = str(frame.get("mode", "teleop")).strip().lower()
+                        if recorded_mode == "autonomous":
+                            recorded_mode = "auto"
+                        mode = recorded_mode if recorded_mode in _MODES else "teleop"
+                        enabled = bool(frame.get("enabled", True)) and mode != "disabled"
+                        recorded_alliance = str(frame.get("alliance", "")).strip().lower()
+                        if recorded_alliance in _ALLIANCE_STATIONS:
+                            alliance = recorded_alliance
+                        recorded_station = frame.get("station")
+                        if isinstance(recorded_station, (int, float)) and 1 <= int(recorded_station) <= 3:
+                            station = int(recorded_station)
+                elif self._resim:
+                    self._resim = False
+
                 self._apply_driver_station(mode, enabled and mode != "disabled", alliance, station)
                 self.world.set_enabled(enabled and mode != "disabled")
                 self.controllers.push()
@@ -368,8 +509,8 @@ class RobotRuntime:
                 self.world.tick(_MODE_PERIOD)
 
                 elapsed = time.perf_counter() - start
-                frame = 1.0 / max(1e-3, sim_rate)
-                remaining = frame - elapsed
+                frame_period = 1.0 / max(1e-3, sim_rate)
+                remaining = frame_period - elapsed
                 if remaining > 0:
                     time.sleep(min(remaining, 0.25))
 
@@ -423,6 +564,13 @@ class RobotRuntime:
         from utils import constants as robot_constants
 
         InitializeConstants(profile)
+        # The robot's ProfileSelector re-runs InitializeConstants for its
+        # default chooser option during robotInit, before RobotContainer
+        # reads the drivetrain type.  Keep BERTXV_PROFILE in sync so that
+        # default is the profile we just loaded instead of silently
+        # reverting the restart to the boot profile.
+        os.environ["BERTXV_PROFILE"] = profile
+        os.environ["BERTXV_TELEMETRY_DIR"] = str(self.telemetry_dir)
         self._profile = profile
         self.settings.update({"profile": profile})
 
@@ -642,6 +790,8 @@ class RobotRuntime:
             "health": health,
             "restarts": self._restarts,
             "error": self._last_error,
+            "replay": self.replay.snapshot(resim=self._resim, live_pose=world_state.get("true")),
+            "telemetryDir": str(self.telemetry_dir),
         }
 
     @property
